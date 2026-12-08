@@ -1,5 +1,9 @@
 # What's new in Moatt
 
+## December 9, 2026 — Safer human preview loading (under review)
+
+When you leave the human preview or change clothing, Moatt now cleans up the old preview even if it was still loading. This is intended to reduce browser instability and avoid keeping unused models in memory. The original artwork remains untouched. Browser verification is still required; the change is not confirmed live.
+
 ## December 9, 2026 — Keep clothing aligned when turning the human (under review)
 
 The experimental human preview now recalculates body and clothing alignment using the same position and direction. This is intended to prevent changes in viewing direction from shifting body joints or clothing unexpectedly. The improvement still needs browser and visual checks; it is not confirmed live and does not establish realistic clothing fit.
