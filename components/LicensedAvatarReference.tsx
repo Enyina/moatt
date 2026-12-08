@@ -8,6 +8,7 @@ import type {StudioDocument} from '../lib/studio-document';
 import {renderArtwork} from '../lib/render-design';
 import {createRealisticPrintSurface,createUvCalibrationArtwork,updateRealisticFrontAtlas} from '../lib/realistic-garment-atlas';
 import type {RealisticPrintSurface} from '../lib/realistic-garment-atlas';
+import {createAvatarAssetLifetime} from '../lib/avatar-asset-lifetime';
 import {DEFAULT_AVATAR,avatarCapabilities,applyAvatarMorphs,applyAvatarPose,applyAvatarPlacement,captureRestPose,captureBoneRestPositions,rebaseAvatarSkeleton,validJointMorphData,decodeAvatar} from '../lib/avatar-customization';
 import type {AvatarCapabilities,JointMorphData} from '../lib/avatar-customization';
 
@@ -30,13 +31,17 @@ export default function LicensedAvatarReference({doc}:{doc:StudioDocument}){
  useEffect(()=>{
   let active=true;
   setModel(null);setFailed(false);
-  let current:LoadedAvatar|null=null;
+  const lifetime=createAvatarAssetLifetime();
+  const controller=new AbortController();
+  delete gl.domElement.dataset.realisticPrintTriangles;
+  delete gl.domElement.dataset.realisticPrintDebug;
+  gl.domElement.dataset.realisticPrintStatus='loading';
   const prefix=(process.env.NEXT_PUBLIC_BASE_PATH||'')+'/models/realistic/';
   const loader=new GLTFLoader();
   Promise.all([
-   loader.loadAsync(prefix+'base_body.glb'),
-   loader.loadAsync(prefix+'clothing_'+doc.garment+'.glb'),
-   fetch(prefix+'base_body.joints.json').then(async response=>{
+   loader.loadAsync(prefix+'base_body.glb').then(gltf=>{lifetime.own(gltf.scene);return gltf;}),
+   loader.loadAsync(prefix+'clothing_'+doc.garment+'.glb').then(gltf=>{lifetime.own(gltf.scene);return gltf;}),
+   fetch(prefix+'base_body.joints.json',{signal:controller.signal}).then(async response=>{
     if(!response.ok)throw Error('Human joint calibration unavailable');
     const result:unknown=await response.json();
     if(!validJointMorphData(result))throw Error('Invalid joint calibration data');
@@ -64,25 +69,17 @@ export default function LicensedAvatarReference({doc}:{doc:StudioDocument}){
     if(doc.garment==='tshirt')clothes.scene.traverse(object=>{
      if(printSurface || !(object instanceof THREE.Mesh) || !object.name.includes('Cloth_tshirt'))return;
      printSurface=createRealisticPrintSurface(object);
+     if(printSurface)lifetime.ownMaterial(printSurface.originalMaterial);
     });
-    current={scene:group,body:body.scene,clothing:clothes.scene,rest:captureRestPose(group),restPositions:captureBoneRestPositions(group),jointData,origin,capabilities,printSurface};
+    const current:LoadedAvatar={scene:group,body:body.scene,clothing:clothes.scene,rest:captureRestPose(group),restPositions:captureBoneRestPositions(group),jointData,origin,capabilities,printSurface};
     setModel(current);invalidate();
    })
-   .catch(()=>{if(active){setFailed(true);invalidate();}});
-  return()=>{
-   active=false;
-   if(current){
-    current.printSurface?.atlas.dispose();
-    current.printSurface?.originalMaterial.dispose();
-    current.scene.traverse(o=>{
-     if(!(o instanceof THREE.Mesh))return;
-     o.geometry?.dispose();
-     const materials=Array.isArray(o.material)?o.material:[o.material];
-     for(const mat of materials)mat?.dispose();
-    });
-   }
-  };
- },[doc.garment,invalidate]);
+   .catch(()=>{
+    lifetime.close();controller.abort();
+    if(active){setFailed(true);gl.domElement.dataset.realisticPrintStatus='model-unavailable';invalidate();}
+   });
+  return()=>{active=false;controller.abort();lifetime.close();};
+ },[doc.garment,gl,invalidate]);
  useEffect(()=>{
   if(!model)return;
   const {scene,body,clothing,rest,restPositions,jointData,origin,capabilities}=model;
