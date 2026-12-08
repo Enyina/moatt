@@ -74,6 +74,37 @@ describe('editable human avatar — truthful CC0 rig and body controls',()=>{
   rebaseAvatarSkeleton(root,positions,j,DEFAULT_AVATAR);
   expect(upperarm.position.x).toBeCloseTo(.2);
  });
+ it('keeps joint offsets in avatar coordinates even when the preview is turned and scaled',()=>{
+  const root=new THREE.Group(),pelvis=new THREE.Bone(),arm=new THREE.Bone();
+  pelvis.name='pelvis';arm.name='upperarm_l';root.add(pelvis);pelvis.add(arm);
+  pelvis.position.set(0,.9,0);arm.position.set(.2,.4,0);
+  const rest=captureBoneRestPositions(root);
+  const joints:JointMorphData={version:1,rig:'game_engine',bones:{pelvis:[0,.9,0],upperarm_l:[.2,1.3,0]},
+   morphs:{gender_female:{pelvis:[0,-.04,0],upperarm_l:[-.04,-.08,0]}}};
+  const config={...DEFAULT_AVATAR,presentation:'feminine' as const};
+  rebaseAvatarSkeleton(root,rest,joints,config);
+  const expected=arm.position.clone();
+  root.position.set(1,2,-3);root.rotation.y=Math.PI/2;root.scale.setScalar(2);
+  rebaseAvatarSkeleton(root,rest,joints,config);
+  expect(arm.position.distanceTo(expected)).toBeLessThan(1e-6);
+  expect(arm.position.x).toBeCloseTo(.16);
+  expect(pelvis.position.y).toBeCloseTo(.86);
+ });
+ it('refreshes the mesh bind matrix in the same transformed rest space as its skeleton',()=>{
+  const root=new THREE.Group(),bone=new THREE.Bone();bone.name='pelvis';
+  const mesh=new THREE.SkinnedMesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial());
+  mesh.add(bone);root.add(mesh);root.updateMatrixWorld(true);
+  const skeleton=new THREE.Skeleton([bone]);mesh.bind(skeleton);
+  const rest=captureBoneRestPositions(root);
+  root.position.set(1,2,-3);root.rotation.y=.7;root.scale.setScalar(2);
+  const joints:JointMorphData={version:1,rig:'game_engine',bones:{pelvis:[0,0,0]},morphs:{}};
+  rebaseAvatarSkeleton(root,rest,joints,DEFAULT_AVATAR);
+  const identity=mesh.bindMatrixInverse.clone().multiply(bone.matrixWorld).multiply(skeleton.boneInverses[0]).multiply(mesh.bindMatrix);
+  const v=new THREE.Vector3(.2,.4,.6);
+  expect(v.clone().applyMatrix4(identity).distanceTo(v)).toBeLessThan(1e-6);
+  expect(mesh.bindMatrix.equals(mesh.matrixWorld)).toBe(true);
+  mesh.geometry.dispose();(mesh.material as THREE.Material).dispose();skeleton.dispose();
+ });
  it('saves avatar age, gender presentation, pose, movement, and coordinates without breaking older documents',()=>{
   const old=initialDocument();
   delete old.avatar;
