@@ -160,16 +160,22 @@ export function rebaseAvatarSkeleton(
   const offset=delta(bone.name);
   if(parent?.isBone)offset.sub(delta(parent.name));
   if(parent){
-   const q=new THREE.Quaternion();
-   parent.getWorldQuaternion(q);
-   offset.applyQuaternion(q.invert());
+   // The sidecar offsets are in avatar-local coordinates, not world space.
+   // Transform the displacement (without translation) into the bone parent's local space.
+   offset.applyMatrix3(new THREE.Matrix3().setFromMatrix4(root.matrixWorld));
+   offset.applyMatrix3(new THREE.Matrix3().setFromMatrix4(parent.matrixWorld.clone().invert()));
   }
   bone.position.add(offset);
   count++;
  }
  root.updateWorldMatrix(true,true);
  const skeletons=new Set<THREE.Skeleton>();
- root.traverse(o=>{const mesh=o as THREE.SkinnedMesh;if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);});
+ const meshes:THREE.SkinnedMesh[]=[];
+ root.traverse(o=>{const mesh=o as THREE.SkinnedMesh;if(mesh.isSkinnedMesh){meshes.push(mesh);skeletons.add(mesh.skeleton);}});
  for(const skeleton of skeletons)skeleton.calculateInverses();
+ // Bind matrices and inverse bone matrices must describe the same rest space.
+ // Keeping an original GLB bind matrix after changing the parent transform can
+ // displace a skinned surface even when the skeleton is in its rest pose.
+ for(const mesh of meshes)mesh.bind(mesh.skeleton,mesh.matrixWorld);
  return count;
 }
