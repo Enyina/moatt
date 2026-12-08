@@ -1,5 +1,9 @@
 # What's new in Moatt
 
+## December 9, 2026 — Keep clothing aligned when turning the human (under review)
+
+The experimental human preview now recalculates body and clothing alignment using the same position and direction. This is intended to prevent changes in viewing direction from shifting body joints or clothing unexpectedly. The improvement still needs browser and visual checks; it is not confirmed live and does not establish realistic clothing fit.
+
 ## November 4, 2026 — T-shirt artwork on the editable human (review only)
 
 **See your front design on the human's T-shirt**
